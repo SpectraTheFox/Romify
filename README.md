@@ -1,93 +1,92 @@
 # Romify
 
 
+***VIBECODED APP, CUZ I WANTED TO MESS WITH IT.***
 
-## Getting started
+A [RomM](https://github.com/rommapp/romm) client for dual-screen Android handhelds, built for the AYN Thor.
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+Romify shows your RomM library and compares it with a ROM folder on your device, so you can see what's missing. You can then download single games, a selection, or every missing game for a platform.
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
+- **Two screens.** The top screen shows the game library as a grid of covers or as a list. The bottom screen has the platform picker with console icons, a swap-screens button at the top left and settings at the top right.
+- **Single-screen mode.** Platforms on the left, games on the right. Auto mode uses this whenever only one screen is on.
+- **Liquid-glass look.** A custom AGSL refraction shader. You can tune refraction, edge depth, blur, opacity, tint, highlight, dispersion, corner radius and border, or pick a preset.
+- **Accent colours.** Twelve built-in accents, or a custom one from HSV sliders or a hex code.
+- **Controller support.** Full controller support with remappable buttons, an A/B swap, and adjustable stick dead zone and repeat rate.
+- **Several servers.** Each server can have a local address and an external address (a domain or public IP). Romify picks whichever one answers.
 
-## Add your files
+## Requirements
 
-* [Create](https://docs.gitlab.com/user/project/repository/web_editor/#create-a-file) or [upload](https://docs.gitlab.com/user/project/repository/web_editor/#upload-a-file) files
-* [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
+- Android 13 or later (API 33). The glass shader needs AGSL.
+- A RomM server with username and password login.
+
+## Building
+
+You need JDK 17 or later and the Android SDK (platform 35 and build-tools 35). Create a `local.properties` file that points at your SDK:
+
+```properties
+sdk.dir=C\:\\Users\\you\\AppData\\Local\\Android\\Sdk
+```
+
+Then build and install:
+
+```sh
+./gradlew assembleDebug                     # app/build/outputs/apk/debug/app-debug.apk
+./gradlew testDebugUnitTest                 # unit tests
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+`./gradlew assembleRelease` builds a minified APK. It is signed with the debug key; set up your own signing config before you distribute it.
+
+## Setting it up
+
+1. **Server.** Enter the server's local address (for example `192.168.1.20:3000`), your username and password, and optionally an external address. Romify logs in with RomM's OAuth password grant and falls back to HTTP Basic auth on older servers. Your password and tokens are encrypted with a key in the Android Keystore.
+2. **ROM folder.** Pick your ROM root with the system folder picker. Each platform uses a subfolder named after RomM's `fs_slug`, such as `snes`, `gba` or `psx`. To use a different subfolder for a platform, set it in **Settings → ROM folders**.
+
+### How games are matched
+
+A game counts as **on device** if any of these is true in its platform folder:
+
+- a file has the exact RomM file name;
+- a file has the same name with a different extension (so `Game.zip`, `Game.7z` and `Game.chd` all match);
+- for multi-file games, a folder has the game's name.
+
+### Downloads
+
+- Downloads run in a foreground worker, two at a time by default; you can change this in Settings.
+- Each file is written as `name.romify-part` and renamed once it's complete, so a partial download never counts as on device.
+- Multi-file games arrive as a zip. Romify extracts them into a folder named after the game; you can turn this off in Settings.
+
+## Controls
+
+| Button | Action |
+| --- | --- |
+| D-pad / left stick | Move |
+| A | Open / confirm |
+| B | Back |
+| X | Select game (for batch download) |
+| Y | Download |
+| L1 / R1 | Previous / next platform |
+| L2 / R2 | Page up / down |
+| Select | Grid / list view |
+| Start | Settings |
+| R3 | Swap screens |
+| L3 | Switch between platforms and games |
+
+You can rebind all of these in **Settings → Controller**.
+
+## Project layout
 
 ```
-cd existing_repo
-git remote add origin https://gitlab.spectrathefox.dev/spectra/romify.git
-git branch -M main
-git push -uf origin main
+app/src/main/java/dev/spectrathefox/romify/
+  data/api        RomM API (Retrofit), login, picks the local or external address
+  data/db         Room cache of platforms and games
+  data/local      Folder access (SAF), local index, matcher
+  data/settings   DataStore settings, Keystore-backed secrets
+  display         Which screen shows the library or the controls
+  download        WorkManager download worker and queue
+  input           Controller mapping and input routing for both windows
+  ui/glass        AGSL glass shader, backdrop, backgrounds
+  ui/screens      Library, controls, single-screen mode, settings, onboarding
 ```
 
-## Integrate with your tools
-
-* [Set up project integrations](https://gitlab.spectrathefox.dev/spectra/romify/-/settings/integrations)
-
-## Collaborate with your team
-
-* [Invite team members and collaborators](https://docs.gitlab.com/user/project/members/)
-* [Create a new merge request](https://docs.gitlab.com/user/project/merge_requests/creating_merge_requests/)
-* [Automatically close issues from merge requests](https://docs.gitlab.com/user/project/issues/managing_issues/#closing-issues-automatically)
-* [Enable merge request approvals](https://docs.gitlab.com/user/project/merge_requests/approvals/)
-* [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
-
-## Test and Deploy
-
-Use the built-in continuous integration in GitLab.
-
-* [Get started with GitLab CI/CD](https://docs.gitlab.com/ci/quick_start/)
-* [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/user/application_security/sast/)
-* [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/topics/autodevops/requirements/)
-* [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/user/clusters/agent/)
-* [Set up protected environments](https://docs.gitlab.com/ci/environments/protected_environments/)
-
-***
-
-# Editing this README
-
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
-
-## Suggestions for a good README
-
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
-
-## Name
-Choose a self-explaining name for your project.
-
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
-
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
-
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
-
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
-
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
-
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
-
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
-
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
-
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
-
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
-
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
-
-## License
-For open source projects, say how it is licensed.
-
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+The app runs two activities, one on each display (`MainActivity` and `CompanionActivity`). They share state through `AppContainer`, so swapping screens only changes which layout each window shows; nothing is relaunched.
