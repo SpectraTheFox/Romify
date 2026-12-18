@@ -20,7 +20,7 @@ Romify shows your RomM library and compares it with a ROM folder on your device,
 - A RomM server with username and password login.
 
 ## Installation
-Download Romify-0.X.X-beta.apk from [Releases](https://github.com/SpectraTheFox/Romify/releases/) and install it on an Android 13+ device, Or add via Obtanium fort auto updates. Or build it yourself as outlined below
+Download Romify-0.X.X-beta.apk from [Releases](https://github.com/SpectraTheFox/Romify/releases/) and install it on an Android 13+ device, Or add via Obtanium for auto updates. Or build it yourself as outlined below
 
 ## Building
 
