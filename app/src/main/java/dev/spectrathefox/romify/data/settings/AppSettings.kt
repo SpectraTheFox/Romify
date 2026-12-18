@@ -21,6 +21,7 @@ data class AppSettings(
     val display: DisplaySettings = DisplaySettings(),
     val controller: ControllerSettings = ControllerSettings(),
     val downloads: DownloadSettings = DownloadSettings(),
+    val saves: SaveSettings = SaveSettings(),
 ) {
     val activeServer: ServerProfile? get() = servers.firstOrNull { it.id == activeServerId } ?: servers.firstOrNull()
 }
@@ -90,6 +91,16 @@ data class BackgroundSettings(
 /** FULL: blurred, refracting glass. LITE: plain translucent panes, much lighter on the GPU. */
 @Serializable
 enum class GlassQuality { FULL, LITE }
+
+@Serializable
+data class SaveSettings(
+    /** Extra save folders the user picked, by platform fs_slug, as SaveFolder ids. */
+    val customFolders: Map<String, List<String>> = emptyMap(),
+    /** Where saves that only exist on the server are written, by platform fs_slug. */
+    val downloadTarget: Map<String, String> = emptyMap(),
+    /** Back up a local save before a download replaces it. */
+    val backupBeforeDownload: Boolean = true,
+)
 
 @Serializable
 enum class ViewMode { LIST, GRID }

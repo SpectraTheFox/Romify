@@ -34,6 +34,7 @@ class LibraryRepository(
     fun platforms(serverId: String): Flow<List<PlatformEntity>> = dao.observePlatforms(serverId)
     fun roms(serverId: String): Flow<List<RomEntity>> = dao.observeRoms(serverId)
     suspend fun rom(serverId: String, id: Int) = dao.rom(serverId, id)
+    suspend fun romsFor(serverId: String, platformId: Int) = dao.romsFor(serverId, platformId)
 
     /** Fetches full ROM details (including the file list) straight from the server. */
     suspend fun romDetails(id: Int): RomDto? = runCatching { session.api.rom(id) }.getOrNull()

@@ -56,11 +56,14 @@ sealed interface SettingsRoute {
     data object Controller : SettingsRoute { override val title = "Controller" }
     data object Downloads : SettingsRoute { override val title = "Downloads" }
     data object About : SettingsRoute { override val title = "About" }
+    data object Saves : SettingsRoute { override val title = "Save sync" }
+    data class SaveFolders(val platformId: Int, val platformName: String) : SettingsRoute { override val title = platformName }
 }
 
 sealed interface LibraryOverlay {
     data class GameDetail(val romId: Int) : LibraryOverlay
     data object Queue : LibraryOverlay
+    data object Saves : LibraryOverlay
 }
 
 /** Where gamepad input for a "rows" page (settings, dialogs, onboarding) is delivered. */
@@ -74,6 +77,19 @@ data class NavState(
     val overlay: LibraryOverlay? = null,
     val selection: Set<Int> = emptySet(),
     val search: String = "",
+)
+
+/** The saves panel's state for one platform. */
+data class SavesUi(
+    val platformId: Int? = null,
+    val loading: Boolean = false,
+    val data: dev.spectrathefox.romify.data.saves.PlatformSaves? = null,
+    val error: String? = null,
+    /** Keys of entries being uploaded or downloaded right now. */
+    val busy: Set<String> = emptySet(),
+    /** Per-entry error from the last attempt. */
+    val failures: Map<String, String> = emptyMap(),
+    val syncingAll: Boolean = false,
 )
 
 data class Toast(val message: String, val id: Long = System.nanoTime())

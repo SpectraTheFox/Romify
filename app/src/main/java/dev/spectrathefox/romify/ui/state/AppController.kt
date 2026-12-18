@@ -1,5 +1,11 @@
 package dev.spectrathefox.romify.ui.state
 
+import android.provider.Settings
+import dev.spectrathefox.romify.data.saves.FoundFolder
+import dev.spectrathefox.romify.data.saves.SaveEntry
+import dev.spectrathefox.romify.data.saves.SaveMatching
+import dev.spectrathefox.romify.data.saves.SavePlatform
+import dev.spectrathefox.romify.data.saves.TreeSaveFolder
 import android.content.Intent
 import android.net.Uri
 import dev.spectrathefox.romify.AppContainer
@@ -229,6 +235,13 @@ class AppController(private val c: AppContainer) {
 
     private var lastResumeScan = 0L
     fun onAppResumed() {
+        // Coming back from the "All files access" screen: search with the new permission.
+        val access = c.saves.hasAllFilesAccess()
+        if (access != _allFilesAccess.value) {
+            _allFilesAccess.value = access
+            if (_nav.value.settingsStack.any { it is SettingsRoute.Saves || it is SettingsRoute.SaveFolders }) searchSaveFolders()
+            if (_nav.value.overlay == LibraryOverlay.Saves) refreshSaves()
+        }
         val now = System.currentTimeMillis()
         if (now - lastResumeScan < 4000) return
         lastResumeScan = now
@@ -306,6 +319,160 @@ class AppController(private val c: AppContainer) {
     fun openDetail(romId: Int) = _nav.update { it.copy(overlay = LibraryOverlay.GameDetail(romId)) }
 
     fun openQueue() = _nav.update { it.copy(overlay = LibraryOverlay.Queue) }
+
+    // ---------------------------------------------------------------- save sync
+
+    private val _saves = MutableStateFlow(SavesUi())
+    val saves: StateFlow<SavesUi> = _saves.asStateFlow()
+
+    private val _allFilesAccess = MutableStateFlow(c.saves.hasAllFilesAccess())
+    /** Whether Romify may read shared folders like RetroArch/saves directly. */
+    val allFilesAccess: StateFlow<Boolean> = _allFilesAccess.asStateFlow()
+
+    private val _saveFolders = MutableStateFlow<Map<Int, List<FoundFolder>>>(emptyMap())
+    /** Save folders found per platform id, from the last [searchSaveFolders]. */
+    val saveFolders: StateFlow<Map<Int, List<FoundFolder>>> = _saveFolders.asStateFlow()
+    private val _searchingSaves = MutableStateFlow(false)
+    val searchingSaves: StateFlow<Boolean> = _searchingSaves.asStateFlow()
+
+    private fun PlatformUi.forSaves() = SavePlatform(id, name, fsSlug, folder)
+
+    fun openSaves() {
+        _nav.update { it.copy(overlay = LibraryOverlay.Saves) }
+        refreshSaves()
+    }
+
+    /** Re-reads the selected platform's saves on the device and on the server. */
+    fun refreshSaves() {
+        val platform = selectedPlatform.value ?: return
+        _saves.update { if (it.platformId == platform.id) it.copy(loading = true, error = null) else SavesUi(platform.id, loading = true) }
+        scope.launch {
+            val result = runCatching { c.saves.scan(platform.forSaves()) }
+            _saves.update { ui ->
+                if (ui.platformId != platform.id) ui
+                else result.fold(
+                    { ui.copy(loading = false, data = it, error = null, failures = emptyMap()) },
+                    { ui.copy(loading = false, error = it.message ?: "Couldn't load saves") },
+                )
+            }
+            result.getOrNull()?.let { data -> _saveFolders.update { it + (platform.id to data.folders) } }
+        }
+    }
+
+    fun uploadSave(entry: SaveEntry) = transferSave(entry) { c.saves.upload(it) }
+
+    fun downloadSave(entry: SaveEntry) {
+        val data = _saves.value.data ?: return
+        transferSave(entry) { c.saves.download(it, data.downloadTarget, data.platform.fsSlug) }
+    }
+
+    private fun transferSave(entry: SaveEntry, op: suspend (SaveEntry) -> SaveEntry) {
+        if (entry.key in _saves.value.busy) return
+        _saves.update { it.copy(busy = it.busy + entry.key, failures = it.failures - entry.key) }
+        scope.launch { runTransfer(entry, op) }
+    }
+
+    private suspend fun runTransfer(entry: SaveEntry, op: suspend (SaveEntry) -> SaveEntry): Boolean {
+        val result = runCatching { op(entry) }
+        _saves.update { ui ->
+            val data = ui.data
+            result.fold(
+                { updated ->
+                    ui.copy(
+                        busy = ui.busy - entry.key,
+                        data = data?.copy(entries = data.entries.map { if (it.key == entry.key) updated else it }),
+                    )
+                },
+                { e -> ui.copy(busy = ui.busy - entry.key, failures = ui.failures + (entry.key to (e.message ?: "Failed"))) },
+            )
+        }
+        return result.isSuccess
+    }
+
+    /**
+     * Moves every save that changed on one side only. Conflicts (changed on both sides) are left
+     * for the user, and server-only saves are only fetched for games that are on this device.
+     */
+    fun syncAllSaves() {
+        val data = _saves.value.data ?: return
+        if (_saves.value.syncingAll) return
+        val onDevice = games.value.filter { it.status == GameStatus.ON_DEVICE }.map { it.id }.toSet()
+        _saves.update { it.copy(syncingAll = true) }
+        scope.launch {
+            var up = 0
+            var down = 0
+            var failed = 0
+            for (entry in data.entries) {
+                val op: (suspend (SaveEntry) -> SaveEntry)? = when (entry.state) {
+                    SaveMatching.State.LOCAL_NEWER, SaveMatching.State.LOCAL_ONLY -> { e -> c.saves.upload(e).also { up++ } }
+                    SaveMatching.State.SERVER_NEWER -> { e -> c.saves.download(e, data.downloadTarget, data.platform.fsSlug).also { down++ } }
+                    SaveMatching.State.SERVER_ONLY -> if (entry.romId in onDevice && data.downloadTarget != null) {
+                        { e -> c.saves.download(e, data.downloadTarget, data.platform.fsSlug).also { down++ } }
+                    } else null
+                    else -> null
+                }
+                if (op == null) continue
+                _saves.update { it.copy(busy = it.busy + entry.key) }
+                if (!runTransfer(entry, op)) failed++
+            }
+            _saves.update { it.copy(syncingAll = false) }
+            val conflicts = data.entries.count { it.state == SaveMatching.State.CONFLICT }
+            toast(
+                buildList {
+                    add(if (up + down == 0) "Saves already in sync" else "Uploaded $up, downloaded $down")
+                    if (conflicts > 0) add("$conflicts need a choice")
+                    if (failed > 0) add("$failed failed")
+                }.joinToString(" · ")
+            )
+        }
+    }
+
+    /** Looks for every platform's save folders (for the settings page). */
+    fun searchSaveFolders() {
+        _allFilesAccess.value = c.saves.hasAllFilesAccess()
+        if (_searchingSaves.value) return
+        _searchingSaves.value = true
+        scope.launch {
+            val found = HashMap<Int, List<FoundFolder>>()
+            for (p in platforms.value) {
+                found[p.id] = runCatching { c.saves.findFolders(p.forSaves()) }.getOrDefault(emptyList())
+            }
+            _saveFolders.value = found
+            _searchingSaves.value = false
+        }
+    }
+
+    /** Adds a folder the user picked to a platform's save folders. */
+    fun addSaveFolder(fsSlug: String, uri: Uri) {
+        val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        runCatching { c.context.contentResolver.takePersistableUriPermission(uri, flags) }
+        val id = runCatching { TreeSaveFolder.forTree(c.context.contentResolver, uri).id }.getOrNull() ?: return
+        updateSettings {
+            val list = it.saves.customFolders[fsSlug].orEmpty()
+            if (id in list) it
+            else it.copy(saves = it.saves.copy(customFolders = it.saves.customFolders + (fsSlug to list + id)))
+        }
+        scope.launch { delay(300); searchSaveFolders() }
+    }
+
+    fun removeSaveFolder(fsSlug: String, id: String) {
+        updateSettings {
+            val list = it.saves.customFolders[fsSlug].orEmpty() - id
+            val target = it.saves.downloadTarget.takeUnless { t -> t[fsSlug] == id } ?: (it.saves.downloadTarget - fsSlug)
+            it.copy(saves = it.saves.copy(
+                customFolders = if (list.isEmpty()) it.saves.customFolders - fsSlug else it.saves.customFolders + (fsSlug to list),
+                downloadTarget = target,
+            ))
+        }
+        scope.launch { delay(300); searchSaveFolders() }
+    }
+
+    fun setSaveDownloadTarget(fsSlug: String, id: String?) = updateSettings {
+        it.copy(saves = it.saves.copy(downloadTarget = if (id == null) it.saves.downloadTarget - fsSlug else it.saves.downloadTarget + (fsSlug to id)))
+    }
+
+    fun allFilesAccessIntent(): Intent =
+        Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:${c.context.packageName}"))
 
     fun closeOverlay() = _nav.update { it.copy(overlay = null) }
 

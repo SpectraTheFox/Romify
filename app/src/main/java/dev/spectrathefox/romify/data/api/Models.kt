@@ -64,6 +64,20 @@ data class RomDto(
 }
 
 @Serializable
+data class SaveDto(
+    val id: Int,
+    @SerialName("rom_id") val romId: Int,
+    @SerialName("file_name") val fileName: String,
+    @SerialName("file_size_bytes") val fileSizeBytes: Long = 0,
+    @SerialName("updated_at") val updatedAt: String? = null,
+    @SerialName("created_at") val createdAt: String? = null,
+    /** MD5 of the file, as RomM computed it. */
+    @SerialName("content_hash") val contentHash: String? = null,
+    val emulator: String? = null,
+    val slot: String? = null,
+)
+
+@Serializable
 data class RomPage(
     val items: List<RomDto> = emptyList(),
     val total: Int = 0,

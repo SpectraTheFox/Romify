@@ -1,5 +1,9 @@
 package dev.spectrathefox.romify.ui.screens.settings
 
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.FolderOpen
+import dev.spectrathefox.romify.data.saves.FoundFolder
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -98,6 +102,15 @@ fun SettingsScreen(controller: AppController) {
         uri?.let(controller::setRomRoot)
     }
     val pickFolder = { folderPicker.launch(settings.romRootUri?.let(Uri::parse)) }
+    val context = LocalContext.current
+    var saveFolderFor by remember { mutableStateOf<String?>(null) }
+    val saveFolderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
+        val slug = saveFolderFor
+        if (uri != null && slug != null) controller.addSaveFolder(slug, uri)
+        saveFolderFor = null
+    }
+    val pickSaveFolder = { fsSlug: String -> saveFolderFor = fsSlug; saveFolderPicker.launch(null) }
+    val openAllFilesAccess: () -> Unit = { runCatching { context.startActivity(controller.allFilesAccessIntent()) } }
 
     val rows: List<UiRow> = when (route) {
         SettingsRoute.Home -> homeRows(controller, settings)
@@ -113,6 +126,8 @@ fun SettingsScreen(controller: AppController) {
         SettingsRoute.Controller -> controllerRows(controller, settings)
         SettingsRoute.Downloads -> downloadRows(controller, settings)
         SettingsRoute.About -> aboutRows(controller)
+        SettingsRoute.Saves -> savesRows(controller, settings, openAllFilesAccess)
+        is SettingsRoute.SaveFolders -> saveFolderRows(controller, settings, route, pickSaveFolder)
     }
     RowsPage(
         controller = controller,
@@ -132,6 +147,9 @@ private fun homeRows(controller: AppController, s: AppSettings): List<UiRow> = l
     },
     NavRow("ROM folders", SafTree.describe(s.romRootUri?.let(Uri::parse)), Icons.Rounded.Folder) {
         controller.pushSettings(SettingsRoute.Folders)
+    },
+    NavRow("Save sync", "Save folders for each platform", Icons.Rounded.Save) {
+        controller.pushSettings(SettingsRoute.Saves)
     },
     NavRow("Appearance", "Glass, accent colour, background", Icons.Rounded.Palette) {
         controller.pushSettings(SettingsRoute.Appearance)
@@ -308,6 +326,88 @@ private fun folderEditRows(controller: AppController, s: AppSettings, route: Set
             controller.popSettings()
         },
     )
+}
+
+// ------------------------------------------------------------------- saves
+
+@Composable
+private fun savesRows(controller: AppController, s: AppSettings, openAllFilesAccess: () -> Unit): List<UiRow> {
+    val platforms by controller.platforms.collectAsState()
+    val found by controller.saveFolders.collectAsState()
+    val searching by controller.searchingSaves.collectAsState()
+    val access by controller.allFilesAccess.collectAsState()
+    LaunchedEffect(Unit) { controller.searchSaveFolders() }
+    return buildList {
+        add(InfoRow("Romify matches save files to games by name and syncs them with RomM. Open a platform's saves from the save button on the bottom screen."))
+        if (access) {
+            add(InfoRow("All files access is on", "RetroArch and other shared save folders are searched automatically.", Icons.Rounded.CheckCircle, Romify.colors.success))
+        } else {
+            add(ActionRow(
+                "Allow all files access",
+                Icons.Rounded.FolderOpen,
+                ActionRow.Style.Primary,
+                subtitle = "Lets Romify find saves in RetroArch and other emulator folders on its own. Without it, only ROM folders and folders you add are searched.",
+            ) { openAllFilesAccess() })
+        }
+        add(ActionRow(if (searching) "Searching…" else "Search for save folders", Icons.Rounded.Search, enabled = !searching) { controller.searchSaveFolders() })
+        add(ToggleRow("Back up before downloading", s.saves.backupBeforeDownload, subtitle = "Keeps the save a download replaces, in Romify's own folder") { v ->
+            controller.updateSettings { it.copy(saves = it.saves.copy(backupBeforeDownload = v)) }
+        })
+        add(HeaderRow("Platforms"))
+        platforms.forEach { p ->
+            val folders = found[p.id]
+            val count = folders?.sumOf { it.saves } ?: 0
+            add(NavRow(
+                p.name,
+                when {
+                    folders == null -> if (searching) "Searching…" else "Not searched yet"
+                    folders.isEmpty() -> "No save folder found"
+                    else -> "$count save${if (count == 1) "" else "s"} · " + folders.joinToString(", ") { it.folder.label.substringAfterLast('/') }
+                },
+                trailing = if (s.saves.customFolders[p.fsSlug].isNullOrEmpty()) null else "custom",
+                key = "sp:${p.id}",
+            ) { controller.pushSettings(SettingsRoute.SaveFolders(p.id, p.name)) })
+        }
+        add(InfoRow(
+            "Can't find an emulator's saves?",
+            "Android doesn't let other apps into Android/data, where some emulators (e.g. DuckStation, Dolphin) keep saves by default. Point the emulator at a folder outside it, then add that folder here.",
+        ))
+    }
+}
+
+@Composable
+private fun saveFolderRows(controller: AppController, s: AppSettings, route: SettingsRoute.SaveFolders, pickSaveFolder: (String) -> Unit): List<UiRow> {
+    val platforms by controller.platforms.collectAsState()
+    val found by controller.saveFolders.collectAsState()
+    val searching by controller.searchingSaves.collectAsState()
+    val platform = platforms.firstOrNull { it.id == route.platformId } ?: return listOf(InfoRow("This platform is no longer on the server."))
+    val folders = found[platform.id].orEmpty()
+    val custom = s.saves.customFolders[platform.fsSlug].orEmpty()
+    return buildList {
+        add(HeaderRow("Folders"))
+        if (folders.isEmpty()) add(InfoRow(if (searching) "Searching…" else "No save folder found", "Add the folder your emulator saves to."))
+        folders.forEach { f ->
+            val isCustom = f.folder.id in custom
+            val subtitle = "${f.saves} save${if (f.saves == 1) "" else "s"} · " + when (f.source) {
+                FoundFolder.Source.ROM_FOLDER -> "next to the ROMs"
+                FoundFolder.Source.RETROARCH -> "RetroArch"
+                FoundFolder.Source.KNOWN -> "emulator folder"
+                FoundFolder.Source.CUSTOM -> "added by you"
+            }
+            if (isCustom) add(NavRow(f.folder.label, subtitle, Icons.Rounded.Folder, trailing = "Remove", key = "sf:${f.folder.id}") { controller.removeSaveFolder(platform.fsSlug, f.folder.id) })
+            else add(InfoRow(f.folder.label, subtitle, Icons.Rounded.Folder, key = "sf:${f.folder.id}"))
+        }
+        add(ActionRow("Add a folder…", Icons.Rounded.Add) { pickSaveFolder(platform.fsSlug) })
+        if (folders.isNotEmpty()) {
+            val chosen = s.saves.downloadTarget[platform.fsSlug]
+            val options = listOf("Automatic") + folders.map { it.folder.label.substringAfterLast('/') }
+            val index = folders.indexOfFirst { it.folder.id == chosen }.let { if (it < 0) 0 else it + 1 }
+            add(ChoiceRow("New saves from the server go to", options, index) { i ->
+                controller.setSaveDownloadTarget(platform.fsSlug, if (i == 0) null else folders[i - 1].folder.id)
+            })
+            add(InfoRow("Automatic picks the folder that already has the most saves for this platform."))
+        }
+    }
 }
 
 // ------------------------------------------------------------------- appearance

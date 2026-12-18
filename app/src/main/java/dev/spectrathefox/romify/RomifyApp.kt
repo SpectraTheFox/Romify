@@ -14,6 +14,7 @@ import dev.spectrathefox.romify.data.api.SessionManager
 import dev.spectrathefox.romify.data.db.LibraryDatabase
 import dev.spectrathefox.romify.data.local.LocalLibrary
 import dev.spectrathefox.romify.data.repo.LibraryRepository
+import dev.spectrathefox.romify.data.saves.SaveSyncManager
 import dev.spectrathefox.romify.data.settings.SecretStore
 import dev.spectrathefox.romify.data.settings.SettingsRepository
 import dev.spectrathefox.romify.display.ScreenRoleManager
@@ -37,6 +38,7 @@ class AppContainer(val context: Context) {
     val library = LibraryRepository(database.dao(), session)
     val local = LocalLibrary(context, scope)
     val downloads = DownloadManager(context, scope)
+    val saves = SaveSyncManager(context, settings, session, library, local)
     val input = InputRouter(scope) { settings.current.controller }
     val screens = ScreenRoleManager(
         context,

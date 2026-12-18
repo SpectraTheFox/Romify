@@ -16,8 +16,8 @@ android {
         applicationId = "dev.spectrathefox.romify"
         minSdk = 33
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.1.1-beta"
+        versionCode = 3
+        versionName = "0.2.0-beta"
     }
 
     // Release signing: keystore.properties (gitignored) at the project root, or the same keys as

@@ -1,5 +1,7 @@
 package dev.spectrathefox.romify.ui.screens.library
 
+import dev.spectrathefox.romify.data.saves.SaveMatching
+import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -60,7 +62,7 @@ import dev.spectrathefox.romify.ui.state.PageTarget
 import dev.spectrathefox.romify.ui.theme.Romify
 
 @Composable
-private fun BoxScope.OverlayPanel(content: @Composable () -> Unit) {
+internal fun BoxScope.OverlayPanel(content: @Composable () -> Unit) {
     Box(
         Modifier
             .align(Alignment.Center)
@@ -81,6 +83,9 @@ fun BoxScope.GameDetailOverlay(controller: AppController, romId: Int) {
     val game = games.firstOrNull { it.id == romId }
     var details by remember(romId) { mutableStateOf<RomDto?>(null) }
     LaunchedEffect(romId) { details = controller.romDetails(romId) }
+    val saves by controller.saves.collectAsState()
+    // Load this platform's saves once so the game's own saves can be shown.
+    LaunchedEffect(platform?.id) { if (platform != null && (saves.platformId != platform?.id || (saves.data == null && !saves.loading))) controller.refreshSaves() }
 
     OverlayPanel {
         if (game == null) {
@@ -129,6 +134,39 @@ fun BoxScope.GameDetailOverlay(controller: AppController, romId: Int) {
                     ) { controller.toggleSelection(game.id) }
                 )
                 add(ActionRow("Close", Icons.Rounded.Close) { controller.closeOverlay() })
+                val mySaves = saves.data?.takeIf { it.platform.id == game.platformId }?.entries?.filter { it.romId == romId }
+                add(HeaderRow("Saves"))
+                when {
+                    mySaves == null && saves.loading -> add(InfoRow("Checking saves…", key = "ds:loading"))
+                    mySaves == null -> add(InfoRow(saves.error ?: "Saves not loaded", key = "ds:none"))
+                    mySaves.isEmpty() -> add(InfoRow("No saves yet", "Saves show up here once you've played the game.", key = "ds:empty"))
+                    else -> mySaves.forEach { e ->
+                        val busy = e.key in saves.busy
+                        val dir = e.suggested()
+                        add(
+                            ActionRow(
+                                when {
+                                    busy -> "Working…"
+                                    dir == SaveDirection.UPLOAD -> "Upload save"
+                                    dir == SaveDirection.DOWNLOAD -> "Download save"
+                                    e.state == SaveMatching.State.CONFLICT -> "Keep this device's save"
+                                    else -> "Save in sync"
+                                },
+                                when (dir) {
+                                    SaveDirection.DOWNLOAD -> Icons.Rounded.CloudDownload
+                                    SaveDirection.UPLOAD -> Icons.Rounded.CloudUpload
+                                    null -> if (e.state == SaveMatching.State.CONFLICT) Icons.Rounded.CloudUpload else Icons.Rounded.CheckCircle
+                                },
+                                enabled = !busy && e.state != SaveMatching.State.SYNCED,
+                                subtitle = "${e.fileName} · ${saves.failures[e.key] ?: e.stateLabel()}",
+                                key = "ds:${e.key}",
+                            ) { if (e.state == SaveMatching.State.CONFLICT) controller.uploadSave(e) else controller.runSuggested(e) }
+                        )
+                        if (e.state == SaveMatching.State.CONFLICT) {
+                            add(ActionRow("Keep the server's save", Icons.Rounded.CloudDownload, enabled = !busy, key = "dsd:${e.key}") { controller.downloadSave(e) })
+                        }
+                    }
+                }
                 add(HeaderRow("Details"))
                 add(InfoRow("File", game.fsName))
                 add(InfoRow("Size", formatSize(game.sizeBytes)))

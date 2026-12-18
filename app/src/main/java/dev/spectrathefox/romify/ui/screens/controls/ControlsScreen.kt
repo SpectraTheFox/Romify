@@ -1,5 +1,6 @@
 package dev.spectrathefox.romify.ui.screens.controls
 
+import androidx.compose.material.icons.rounded.Save
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -132,6 +133,7 @@ private fun ControlsHome(controller: AppController) {
                 highlighted = active > 0,
                 badge = active.takeIf { it > 0 }?.toString(),
             ) { controller.openQueue() }
+            GlassIconButton(Icons.Rounded.Save, "Saves", size = 40.dp) { controller.openSaves() }
             GlassIconButton(Icons.Rounded.CloudDownload, "Download everything missing", size = 40.dp) { controller.downloadAllMissing() }
         }
     }
@@ -268,6 +270,9 @@ fun CombinedScreen(controller: AppController) {
                     GlassPill(selected = active > 0, onClick = { controller.openQueue() }) {
                         Icon(Icons.Rounded.Downloading, null, tint = Romify.colors.text, modifier = Modifier.size(18.dp))
                         Text(if (active > 0) "$active" else "Queue", color = Romify.colors.text, style = MaterialTheme.typography.labelLarge)
+                    }
+                    GlassPill(onClick = { controller.openSaves() }) {
+                        Icon(Icons.Rounded.Save, null, tint = Romify.colors.text, modifier = Modifier.size(18.dp))
                     }
                     GlassPill(onClick = { controller.downloadAllMissing() }, modifier = Modifier.weight(1f)) {
                         Icon(Icons.Rounded.CloudDownload, null, tint = Romify.colors.text, modifier = Modifier.size(18.dp))

@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0A84FF"/><stop offset="0.55" stop-color="#5E5CE6"/><stop offset="1" stop-color="#BF5AF2"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.45" r="0.5">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.32"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="metal" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#D4D7F0"/>
+    </linearGradient>
+    <linearGradient id="metalDark" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#B9BDE0"/><stop offset="1" stop-color="#9195C4"/>
+    </linearGradient>
+    <linearGradient id="bolt" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFE34D"/><stop offset="1" stop-color="#FFB800"/>
+    </linearGradient>
+    <clipPath id="round"><rect width="108" height="108" rx="24"/></clipPath>
+  </defs>
+  <g clip-path="url(#round)">
+    <rect width="108" height="108" fill="url(#bg)"/>
+    <circle cx="54" cy="50" r="36" fill="url(#glow)"/>
+    <g transform="translate(54 54) scale(0.8) translate(-54 -54)">
+    <!-- lightning bolt behind the hammer -->
+    <path fill="url(#bolt)" d="M84,16 L62,44 L72,44 L46,70 L55,70 L26,94 L40,64 L31,64 L50,38 L40,38 L60,16 Z"/>
+    <!-- handle -->
+    <rect x="48.5" y="50" width="11" height="29" rx="2.5" fill="#5B3D2F"/>
+    <path fill="#86604B" d="M48.5,56 L59.5,52.5 L59.5,56 L48.5,59.5 Z M48.5,63 L59.5,59.5 L59.5,63 L48.5,66.5 Z M48.5,70 L59.5,66.5 L59.5,70 L48.5,73.5 Z"/>
+    <!-- pommel + loop -->
+    <rect x="46" y="77" width="16" height="7" rx="3" fill="url(#metal)"/>
+    <circle cx="54" cy="88" r="3.4" fill="none" stroke="#FFFFFF" stroke-width="2"/>
+    <!-- head -->
+    <path fill="url(#metal)" d="M35,24 L73,24 L81,32 L81,48 L73,56 L35,56 L27,48 L27,32 Z"/>
+    <path fill="url(#metalDark)" d="M27,40.8 L81,40.8 L81,48 L73,56 L35,56 L27,48 Z"/>
+    <rect x="27" y="39.6" width="54" height="1.8" fill="#2E3180" opacity="0.6"/>
+    <!-- two screens: wide on top, narrower below -->
+    <rect x="37" y="28.5" width="34" height="8" rx="2" fill="#4B49C8" opacity="0.35"/>
+    <rect x="41" y="44.5" width="26" height="7" rx="2" fill="#2E3180" opacity="0.35"/>
+    </g>
+  </g>
+</svg>

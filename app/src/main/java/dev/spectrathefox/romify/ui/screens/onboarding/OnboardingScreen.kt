@@ -1,5 +1,9 @@
 package dev.spectrathefox.romify.ui.screens.onboarding
 
+import dev.spectrathefox.romify.R
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.Image
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -28,7 +32,6 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Error
 import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -82,7 +85,10 @@ fun AppLogo(size: Dp) {
             .clip(CircleShape)
             .background(Brush.linearGradient(listOf(accent.shiftHue(-25f).copy(alpha = 0.85f), accent.shiftHue(35f, valueScale = 0.8f).copy(alpha = 0.75f)))),
         contentAlignment = Alignment.Center,
-    ) { Icon(Icons.Rounded.SportsEsports, null, tint = Romify.colors.onAccent, modifier = Modifier.size(size * 0.52f)) }
+    ) {
+        // The launcher icon's artwork; its canvas has padding for launcher masks, so draw it larger.
+        Image(painterResource(R.drawable.ic_launcher_foreground), null, modifier = Modifier.requiredSize(size * 1.3f))
+    }
 }
 
 @Composable

@@ -164,6 +164,7 @@ fun LibraryPane(controller: AppController, compact: Boolean, modifier: Modifier 
                 when (overlay) {
                     is LibraryOverlay.GameDetail -> GameDetailOverlay(controller, overlay.romId)
                     LibraryOverlay.Queue -> QueueOverlay(controller)
+                    LibraryOverlay.Saves -> SavesOverlay(controller)
                     null -> Unit
                 }
             }

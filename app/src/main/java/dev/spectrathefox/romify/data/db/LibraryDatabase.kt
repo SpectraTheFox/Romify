@@ -54,6 +54,9 @@ interface LibraryDao {
     @Query("SELECT * FROM roms WHERE serverId = :serverId ORDER BY name COLLATE NOCASE")
     fun observeRoms(serverId: String): Flow<List<RomEntity>>
 
+    @Query("SELECT * FROM roms WHERE serverId = :serverId AND platformId = :platformId")
+    suspend fun romsFor(serverId: String, platformId: Int): List<RomEntity>
+
     @Query("SELECT * FROM roms WHERE serverId = :serverId AND id = :id")
     suspend fun rom(serverId: String, id: Int): RomEntity?
 

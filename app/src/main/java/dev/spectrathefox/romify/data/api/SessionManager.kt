@@ -298,6 +298,19 @@ class SessionManager(
         return runCatching { passwordGrantAndStore(server, base, pw) }.isSuccess
     }
 
+    /**
+     * Signs in again with the saved password. Tokens from before save sync existed lack the
+     * assets.write scope, and refreshing a token keeps its old scopes, so this picks them up.
+     */
+    @Synchronized
+    fun reloginBlocking(): Boolean {
+        val server = profile ?: return false
+        val base = baseUrl ?: return false
+        if (basicAuth != null) return false
+        val pw = secrets.get(SecretStore.passwordKey(server.id)) ?: return false
+        return runCatching { passwordGrantAndStore(server, base, pw) }.isSuccess
+    }
+
     private fun authHeader(): String? = accessToken?.let { "Bearer $it" } ?: basicAuth
 
     private inner class HostRewriteInterceptor : Interceptor {
@@ -345,6 +358,8 @@ class SessionManager(
     companion object {
         private const val TAG = "Romify"
         private val SCOPES = listOf(
+            // assets.* covers saves: reading and uploading them.
+            "me.read roms.read platforms.read assets.read assets.write",
             "me.read roms.read platforms.read assets.read",
             "roms.read platforms.read",
         )
