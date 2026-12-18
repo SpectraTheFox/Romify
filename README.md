@@ -1,7 +1,7 @@
 # Romify
 
 
-***SLIGHTLY VIBECODED APP, CUZ I SUCK WITH ANDROID.***
+***SLIGHTLY VIBECODED APP, CUZ I SUCK WITH ANDROID. WILL SLOWLY MAKE THIS LESS AI OVER TIME.***
 
 A [RomM](https://github.com/rommapp/romm) client for dual-screen Android handhelds, built for the AYN Thor.
 
@@ -20,7 +20,9 @@ Romify shows your RomM library and compares it with a ROM folder on your device,
 - A RomM server with username and password login.
 
 ## Installation
-Download Romify-0.X.X-beta.apk from [Releases](https://github.com/SpectraTheFox/Romify/releases/) and install it on an Android 13+ device. Or build it yourself as outlined below
+Download Romify-0.X.X-beta.apk from [Releases](https://github.com/SpectraTheFox/Romify/releases/) and install it on an Android 13+ device, Or add via Obtanium fort auto updates. Or build it yourself as outlined below
+
+[<img width="200" src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png">](obtainium://add/https://github.com/SpectraTheFox/Romify)
 
 ## Building
 
