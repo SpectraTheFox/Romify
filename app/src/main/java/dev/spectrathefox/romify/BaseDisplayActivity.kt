@@ -48,6 +48,7 @@ abstract class BaseDisplayActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         container.controller.onAppResumed()
+        container.controller.noteActivity()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -62,11 +63,20 @@ abstract class BaseDisplayActivity : ComponentActivity() {
         }
     }
 
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean =
-        container.input.onKeyEvent(event) || super.dispatchKeyEvent(event)
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN) container.controller.noteActivity()
+        return container.input.onKeyEvent(event) || super.dispatchKeyEvent(event)
+    }
 
-    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean =
-        container.input.onMotionEvent(event) || super.dispatchGenericMotionEvent(event)
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) container.controller.noteActivity()
+        return super.dispatchTouchEvent(event)
+    }
+
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        container.controller.noteActivity()
+        return container.input.onMotionEvent(event) || super.dispatchGenericMotionEvent(event)
+    }
 
     /** Back pressed with nothing left to close. */
     protected open fun onExitRequested() = container.controller.requestExit()

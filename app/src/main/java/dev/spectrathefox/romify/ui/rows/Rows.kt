@@ -38,12 +38,12 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -191,16 +191,20 @@ fun RowsPage(
     val currentRows by rememberUpdatedState(rows)
     val currentBack by rememberUpdatedState(backHandler)
     // Focus is tracked by row key so it stays put when rows appear or disappear (e.g. an error line).
-    var focusedKey by rememberSaveable(pageKey) { mutableStateOf(rows.firstOrNull { it.focusable }?.key) }
+    // Remembered per page in the controller, so coming back to a page restores the row you left.
+    var focusedKey by remember(pageKey) {
+        mutableStateOf(controller.rowFocusMemory[pageKey] ?: rows.firstOrNull { it.focusable }?.key)
+    }
     val focused = rows.indexOfFirst { it.key == focusedKey && it.focusable }
         .takeIf { it >= 0 } ?: rows.indexOfFirst { it.focusable }.coerceAtLeast(0)
     val currentFocused by rememberUpdatedState(focused)
-    val listState = rememberLazyListState()
+    SideEffect { rows.getOrNull(focused)?.let { controller.rowFocusMemory[pageKey] = it.key } }
+    val headerOffset = if (header != null) 1 else 0
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = (focused + headerOffset - 2).coerceAtLeast(0))
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     var armedKey by remember(pageKey) { mutableStateOf<String?>(null) }
     var editingText by remember(pageKey) { mutableStateOf(false) }
-    val headerOffset = if (header != null) 1 else 0
     LaunchedEffect(focused) {
         val visible = listState.layoutInfo.visibleItemsInfo
         val item = focused + headerOffset
@@ -405,6 +409,7 @@ private fun RowView(
                         value = row.value,
                         onValueChange = row.onChange,
                         armed = armed,
+                        onArm = { select(); onArm() },
                         onDisarm = onDisarm,
                         textStyle = TextStyle(color = colors.text, fontSize = 16.sp),
                         cursorBrush = SolidColor(colors.accent),

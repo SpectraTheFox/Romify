@@ -1,17 +1,13 @@
 package dev.spectrathefox.romify.ui.glass
 
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
@@ -28,6 +24,7 @@ import coil3.compose.AsyncImage
 import dev.spectrathefox.romify.data.settings.BackgroundSettings
 import dev.spectrathefox.romify.data.settings.BackgroundStyle
 import dev.spectrathefox.romify.ui.theme.LocalRomifyColors
+import kotlinx.coroutines.delay
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -42,18 +39,20 @@ fun Color.shiftHue(degrees: Float, satScale: Float = 1f, valueScale: Float = 1f)
 
 /** The scenery behind the glass: an aurora in the accent colour, the focused game's art, or plain. */
 @Composable
-fun AppBackground(settings: BackgroundSettings, coverUrl: String?) {
+fun AppBackground(settings: BackgroundSettings, coverUrl: String?, paused: Boolean = false) {
+    val fps = if (paused) 0 else settings.fps
     val colors = LocalRomifyColors.current
     Box(Modifier.fillMaxSize().background(colors.base)) {
         when (settings.style) {
-            BackgroundStyle.AURORA -> Aurora(colors.accent, settings.animate)
+            BackgroundStyle.AURORA -> Aurora(colors.accent, fps)
             BackgroundStyle.SOLID -> Box(
                 Modifier.fillMaxSize().background(
                     Brush.verticalGradient(listOf(colors.accent.copy(alpha = 0.22f), colors.base, colors.base))
                 )
             )
             BackgroundStyle.COVER_ART -> {
-                Aurora(colors.accent, settings.animate)
+                // Hidden behind the cover art most of the time, so only animate when there's no cover.
+                Aurora(colors.accent, if (coverUrl == null) fps else 0)
                 Crossfade(targetState = coverUrl, label = "cover-bg") { url ->
                     if (url != null) {
                         AsyncImage(
@@ -70,12 +69,41 @@ fun AppBackground(settings: BackgroundSettings, coverUrl: String?) {
     }
 }
 
+private val BackgroundSettings.fps: Int get() = if (animate) frameRate.coerceIn(0, 120) else 0
+
+/**
+ * The aurora's position in its loop, updated at most [fps] times a second (0 = still). Every glass
+ * pane re-renders whenever the background changes, so redrawing it at the screen's full 120 Hz
+ * costs a lot for motion this slow. The phase comes from elapsed time, so it never jumps.
+ */
 @Composable
-private fun Aurora(accent: Color, animate: Boolean) {
-    val phase: State<Float> = if (animate) {
-        val t = rememberInfiniteTransition(label = "aurora")
-        t.animateFloat(0f, (2 * Math.PI).toFloat(), infiniteRepeatable(tween(28_000, easing = LinearEasing), RepeatMode.Restart), label = "phase")
-    } else remember { mutableFloatStateOf(0.8f) }
+private fun rememberAuroraPhase(fps: Int): State<Float> {
+    val phase = remember { mutableFloatStateOf(0.8f) }
+    if (fps > 0) {
+        LaunchedEffect(fps) {
+            val frameMs = 1000L / fps
+            val startPhaseMs = (phase.floatValue / TWO_PI * LOOP_MS).toLong()
+            val start = withFrameMillis { it } - startPhaseMs
+            while (true) {
+                val now = withFrameMillis { it }
+                phase.floatValue = ((now - start) % LOOP_MS) / LOOP_MS.toFloat() * TWO_PI
+                // Wait out the rest of the interval; the next withFrameMillis lines up with vsync.
+                delay((frameMs - 8).coerceAtLeast(0))
+            }
+        }
+    }
+    return phase
+}
+
+private const val TWO_PI = (2 * Math.PI).toFloat()
+// One loop takes this long; the slowest blob moves at about the same speed as before.
+private const val LOOP_MS = 40_000
+private val SPEED_X = floatArrayOf(1f, 1f, 2f, 1f)
+private val SPEED_Y = floatArrayOf(1f, 2f, 1f, 1f)
+
+@Composable
+private fun Aurora(accent: Color, fps: Int) {
+    val phase = rememberAuroraPhase(fps)
     val blobs = remember(accent) {
         listOf(
             accent to 0.62f,
@@ -90,10 +118,12 @@ private fun Aurora(accent: Color, animate: Boolean) {
         val h = size.height
         val r = maxOf(w, h)
         blobs.forEachIndexed { i, (color, alpha) ->
+            // Whole-number speeds keep every motion periodic over one loop, so the restart at 2π
+            // lands exactly where the loop began and there's no visible jump.
             val a = p + i * 1.7f
             val center = Offset(
-                w * (0.5f + 0.38f * cos(a * (0.7f + i * 0.15f))),
-                h * (0.5f + 0.36f * sin(a * (0.9f + i * 0.1f) + i)),
+                w * (0.5f + 0.38f * cos(a * SPEED_X[i])),
+                h * (0.5f + 0.36f * sin(a * SPEED_Y[i] + i)),
             )
             drawCircle(
                 brush = Brush.radialGradient(listOf(color.copy(alpha = alpha), Color.Transparent), center, r * (0.55f - i * 0.06f)),
@@ -103,7 +133,7 @@ private fun Aurora(accent: Color, animate: Boolean) {
         }
         // A few bright streaks give the glass something to bend.
         for (i in 0 until 3) {
-            val y = h * (0.2f + 0.3f * i) + sin(p * 1.3f + i) * h * 0.06f
+            val y = h * (0.2f + 0.3f * i) + sin(p + i) * h * 0.06f
             drawRect(
                 brush = Brush.horizontalGradient(
                     listOf(Color.Transparent, Color.White.copy(alpha = 0.06f), Color.Transparent),

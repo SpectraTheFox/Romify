@@ -23,6 +23,8 @@ import dev.spectrathefox.romify.download.DownloadPhase
 import dev.spectrathefox.romify.download.DownloadRequest
 import dev.spectrathefox.romify.input.GamepadAction
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -51,6 +53,8 @@ import java.util.UUID
  * platform and game lists, and turns gamepad actions and taps into changes.
  */
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
+private const val IDLE_AFTER_MS = 30_000L
+
 class AppController(private val c: AppContainer) {
     private val scope = c.scope
 
@@ -77,6 +81,24 @@ class AppController(private val c: AppContainer) {
     /** Columns currently shown, reported by the UI, so the d-pad moves through grids naturally. */
     @Volatile var platformColumns = 1
     @Volatile var gameColumns = 1
+
+    private val _idle = MutableStateFlow(false)
+    /** True after [IDLE_AFTER_MS] without a button press or touch. */
+    val idle: StateFlow<Boolean> = _idle.asStateFlow()
+    private var idleJob: Job? = null
+
+    /** Called on every button press and touch, from either screen. */
+    fun noteActivity() {
+        _idle.value = false
+        idleJob?.cancel()
+        idleJob = scope.launch {
+            delay(IDLE_AFTER_MS)
+            _idle.value = true
+        }
+    }
+
+    /** The last focused row of each settings page, so going back lands where you left off. */
+    val rowFocusMemory = HashMap<String, String>()
     @Volatile var gamePageSize = 8
 
     private val serverId: StateFlow<String?> = settings.map { it.activeServer?.id }.distinctUntilChanged()

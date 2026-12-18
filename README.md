@@ -1,7 +1,7 @@
 # Romify
 
 
-***VIBECODED APP, CUZ I WANTED TO MESS WITH IT.***
+***SLIGHTLY VIBECODED APP, CUZ I SUCK WITH ANDROID.***
 
 A [RomM](https://github.com/rommapp/romm) client for dual-screen Android handhelds, built for the AYN Thor.
 
@@ -19,6 +19,9 @@ Romify shows your RomM library and compares it with a ROM folder on your device,
 - Android 13 or later (API 33). The glass shader needs AGSL.
 - A RomM server with username and password login.
 
+## Installation
+Download Romify-0.X.X-beta.apk from [Releases](https://github.com/SpectraTheFox/Romify/releases/) and install it on an Android 13+ device. Or build it yourself as outlined below
+
 ## Building
 
 You need JDK 17 or later and the Android SDK (platform 35 and build-tools 35). Create a `local.properties` file that points at your SDK:
@@ -35,7 +38,16 @@ Then build and install:
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-`./gradlew assembleRelease` builds a minified APK. It is signed with the debug key; set up your own signing config before you distribute it.
+`./gradlew assembleRelease` builds a minified APK. To sign it with a release key, put a `keystore.properties` file in the project root (it is gitignored):
+
+```properties
+storeFile=C:/path/to/romify-release.jks
+storePassword=...
+keyAlias=romify
+keyPassword=...
+```
+
+The same values can come from the `ROMIFY_STORE_FILE`, `ROMIFY_STORE_PASSWORD`, `ROMIFY_KEY_ALIAS` and `ROMIFY_KEY_PASSWORD` environment variables. Without either, release builds fall back to the debug key.
 
 ## Setting it up
 

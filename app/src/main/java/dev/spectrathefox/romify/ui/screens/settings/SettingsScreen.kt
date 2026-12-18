@@ -57,6 +57,7 @@ import dev.spectrathefox.romify.data.local.FolderMapping
 import dev.spectrathefox.romify.data.local.SafTree
 import dev.spectrathefox.romify.data.settings.AppSettings
 import dev.spectrathefox.romify.data.settings.BackgroundStyle
+import dev.spectrathefox.romify.data.settings.GlassQuality
 import dev.spectrathefox.romify.data.settings.ConnectionPreference
 import dev.spectrathefox.romify.data.settings.DisplayMode
 import dev.spectrathefox.romify.data.settings.GlassSettings
@@ -323,6 +324,9 @@ private fun appearanceRows(controller: AppController, s: AppSettings): List<UiRo
     return listOf(
         CustomRow("preview") { GlassPreview() },
         HeaderRow("Glass"),
+        ChoiceRow("Quality", listOf("Full", "Lite"), s.glassQuality.ordinal) { i ->
+            controller.updateSettings { it.copy(glassQuality = GlassQuality.entries[i]) }
+        },
         ChoiceRow("Preset", presetNames, if (presetIndex < 0) presetNames.lastIndex else presetIndex) { i ->
             GlassSettings.presets.getOrNull(i)?.let { (_, preset) -> setGlass { preset.copy(cornerRadius = it.cornerRadius, borderWidth = it.borderWidth) } }
         },
@@ -356,14 +360,25 @@ private fun appearanceRows(controller: AppController, s: AppSettings): List<UiRo
         SliderRow("Dim", s.background.dim, 0f..0.9f, 0.05f, format = ::pct) { v ->
             controller.updateSettings { it.copy(background = it.background.copy(dim = v)) }
         },
-        ToggleRow("Animate background", s.background.animate) { v ->
-            controller.updateSettings { it.copy(background = it.background.copy(animate = v)) }
+        ChoiceRow("Animation", ANIMATION_RATES.map { it.second }, animationIndex(s.background)) { i ->
+            val fps = ANIMATION_RATES[i].first
+            controller.updateSettings {
+                it.copy(background = it.background.copy(animate = fps > 0, frameRate = if (fps > 0) fps else it.background.frameRate))
+            }
+        },
+        ToggleRow("Pause animation when idle", s.background.pauseWhenIdle) { v ->
+            controller.updateSettings { it.copy(background = it.background.copy(pauseWhenIdle = v)) }
         },
         ActionRow("Reset appearance", Icons.Rounded.RestartAlt, ActionRow.Style.Destructive) {
-            controller.updateSettings { it.copy(glass = GlassSettings(), accent = dev.spectrathefox.romify.data.settings.AccentSetting(), background = dev.spectrathefox.romify.data.settings.BackgroundSettings()) }
+            controller.updateSettings { it.copy(glass = GlassSettings(), glassQuality = GlassQuality.FULL, accent = dev.spectrathefox.romify.data.settings.AccentSetting(), background = dev.spectrathefox.romify.data.settings.BackgroundSettings()) }
         },
     )
 }
+
+private val ANIMATION_RATES = listOf(0 to "Off", 15 to "15 fps", 30 to "30 fps", 60 to "60 fps")
+
+private fun animationIndex(b: dev.spectrathefox.romify.data.settings.BackgroundSettings): Int =
+    if (!b.animate) 0 else ANIMATION_RATES.indexOfFirst { it.first == b.frameRate }.takeIf { it > 0 } ?: 2
 
 @Composable
 private fun GlassPreview() {

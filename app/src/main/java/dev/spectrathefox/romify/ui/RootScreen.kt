@@ -16,6 +16,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -28,6 +29,7 @@ import dev.spectrathefox.romify.ui.components.ToastHost
 import dev.spectrathefox.romify.ui.components.tap
 import dev.spectrathefox.romify.ui.glass.AppBackground
 import dev.spectrathefox.romify.ui.glass.GlassBackdropHost
+import dev.spectrathefox.romify.ui.glass.LocalGlassQuality
 import dev.spectrathefox.romify.ui.glass.glass
 import dev.spectrathefox.romify.ui.screens.controls.CombinedScreen
 import dev.spectrathefox.romify.ui.screens.controls.ControlsScreen
@@ -45,11 +47,13 @@ fun RootScreen(controller: AppController, role: ScreenRole) {
     val settings by controller.settings.collectAsState()
     val focused by controller.focusedGame.collectAsState()
     val capturing by controller.capturing.collectAsState()
+    val idle by controller.idle.collectAsState()
 
     RomifyTheme(accent = Accents.resolve(settings.accent), glass = settings.glass) {
+        CompositionLocalProvider(LocalGlassQuality provides settings.glassQuality) {
         GlassBackdropHost(
             modifier = Modifier.fillMaxSize(),
-            background = { AppBackground(settings.background, focused?.coverLargeUrl) },
+            background = { AppBackground(settings.background, focused?.coverLargeUrl, paused = idle && settings.background.pauseWhenIdle) },
         ) {
             Crossfade(targetState = role to settings.onboardingDone, animationSpec = tween(350), label = "role") { (r, done) ->
                 when {
@@ -62,6 +66,7 @@ fun RootScreen(controller: AppController, role: ScreenRole) {
             }
             if (role != ScreenRole.CONTROLS) ToastHost(controller)
             if (capturing) RebindOverlay(controller)
+        }
         }
     }
 }

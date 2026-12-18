@@ -14,6 +14,7 @@ data class AppSettings(
     /** Platform fs_slug -> sub-folder name under the ROM root. */
     val folderOverrides: Map<String, String> = emptyMap(),
     val glass: GlassSettings = GlassSettings(),
+    val glassQuality: GlassQuality = GlassQuality.FULL,
     val accent: AccentSetting = AccentSetting(),
     val background: BackgroundSettings = BackgroundSettings(),
     val library: LibrarySettings = LibrarySettings(),
@@ -80,7 +81,15 @@ data class BackgroundSettings(
     val style: BackgroundStyle = BackgroundStyle.AURORA,
     val dim: Float = 0.35f,
     val animate: Boolean = true,
+    /** How often the animated background redraws. It moves slowly, so 30 fps looks smooth enough. */
+    val frameRate: Int = 30,
+    /** Stop the animation after a while without input; it picks up again on the next press or touch. */
+    val pauseWhenIdle: Boolean = true,
 )
+
+/** FULL: blurred, refracting glass. LITE: plain translucent panes, much lighter on the GPU. */
+@Serializable
+enum class GlassQuality { FULL, LITE }
 
 @Serializable
 enum class ViewMode { LIST, GRID }

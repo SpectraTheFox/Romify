@@ -1,5 +1,8 @@
 package dev.spectrathefox.romify.ui.components
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -29,6 +32,8 @@ fun ArmedTextField(
     value: String,
     onValueChange: (String) -> Unit,
     armed: Boolean,
+    /** Called when the field is tapped while unarmed; the caller should arm it. */
+    onArm: () -> Unit,
     onDisarm: () -> Unit,
     modifier: Modifier = Modifier,
     textStyle: TextStyle,
@@ -47,6 +52,7 @@ fun ArmedTextField(
             keyboard?.show()
         }
     }
+    Box(modifier) {
     BasicTextField(
         value = value,
         onValueChange = onValueChange,
@@ -56,7 +62,8 @@ fun ArmedTextField(
         visualTransformation = visualTransformation,
         keyboardOptions = keyboardOptions,
         keyboardActions = keyboardActions,
-        modifier = modifier
+        modifier = Modifier
+            .fillMaxWidth()
             .focusRequester(requester)
             .focusProperties { canFocus = armed }
             .onFocusChanged {
@@ -68,4 +75,14 @@ fun ArmedTextField(
                 }
             },
     )
+    // While unarmed the field can't take focus, so it would swallow a tap without doing anything.
+    // This layer catches the tap instead and arms the field, which then focuses and opens the keyboard.
+    if (!armed) {
+        Box(
+            Modifier
+                .matchParentSize()
+                .clickable(interactionSource = null, indication = null, onClick = onArm),
+        )
+    }
+    }
 }

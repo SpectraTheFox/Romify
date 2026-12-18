@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,6 +38,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import dev.spectrathefox.romify.data.settings.GlassQuality
 import dev.spectrathefox.romify.data.settings.GlassSettings
 import dev.spectrathefox.romify.ui.theme.LocalGlassSettings
 import dev.spectrathefox.romify.ui.theme.LocalRomifyColors
@@ -90,6 +92,8 @@ class BackdropState(val layer: GraphicsLayer) {
 
 val LocalBackdrop = compositionLocalOf<BackdropState?> { null }
 
+val LocalGlassQuality = staticCompositionLocalOf { GlassQuality.FULL }
+
 /**
  * Records [background] into a layer that every [glass] surface inside [content] samples, so the
  * panes refract and blur what is actually behind them.
@@ -130,6 +134,11 @@ fun Modifier.glass(
 ): Modifier = composed {
     val settings = LocalGlassSettings.current
     val colors = LocalRomifyColors.current
+    val lite = LocalGlassQuality.current == GlassQuality.LITE
+    // Blur and refraction each need an offscreen render pass per pane, every time the background
+    // changes. Lite mode (or settings where they'd be invisible) draws the backdrop as it is.
+    val needsRefraction = !lite && (settings.refraction > 0.01f || settings.dispersion > 0.01f)
+    val needsBlur = !lite && settings.blur > 0.5f
     val backdrop = LocalBackdrop.current
     val density = LocalDensity.current
     val radiusDp = cornerRadius ?: settings.cornerRadius.dp
@@ -143,7 +152,8 @@ fun Modifier.glass(
     val borderPx = with(density) { settings.borderWidth.dp.toPx() }
     val maxRefractionPx = with(density) { 36.dp.toPx() }
     val tintBase = tintOverride ?: lerp(Color(0xFF2A2D38), colors.accent, settings.tint.coerceIn(0f, 1f))
-    val fillAlpha = (settings.opacity + emphasis * 0.12f).coerceIn(0f, 1f)
+    // Without blur, a touch more tint keeps text readable over the background.
+    val fillAlpha = (settings.opacity + emphasis * 0.12f + if (lite) 0.1f else 0f).coerceIn(0f, 1f)
     val hl = settings.highlight.coerceIn(0f, 1f)
 
     this
@@ -154,16 +164,19 @@ fun Modifier.glass(
             val outline = resolvedShape.createOutline(size, layoutDirection, this)
             val path = Path().apply { addOutline(outline) }
             val minSide = minOf(size.width, size.height)
-            shader.setFloatUniform("size", size.width, size.height)
-            shader.setFloatUniform("radius", minOf(radiusPx, minSide / 2f))
-            shader.setFloatUniform("refraction", settings.refraction * maxRefractionPx)
-            shader.setFloatUniform("depth", (settings.edgeDepth * minSide * 0.5f).coerceAtLeast(1f))
-            shader.setFloatUniform("dispersion", settings.dispersion * 0.6f)
-            val refract = RenderEffect.createRuntimeShaderEffect(shader, "content")
-            val effect = if (blurPx > 0.5f) {
-                RenderEffect.createChainEffect(refract, RenderEffect.createBlurEffect(blurPx, blurPx, Shader.TileMode.CLAMP))
-            } else refract
-            glassLayer.renderEffect = effect.asComposeRenderEffect()
+            if (backdrop != null) {
+                val blur = if (needsBlur) RenderEffect.createBlurEffect(blurPx, blurPx, Shader.TileMode.CLAMP) else null
+                val effect = if (needsRefraction) {
+                    shader.setFloatUniform("size", size.width, size.height)
+                    shader.setFloatUniform("radius", minOf(radiusPx, minSide / 2f))
+                    shader.setFloatUniform("refraction", settings.refraction * maxRefractionPx)
+                    shader.setFloatUniform("depth", (settings.edgeDepth * minSide * 0.5f).coerceAtLeast(1f))
+                    shader.setFloatUniform("dispersion", settings.dispersion * 0.6f)
+                    val refract = RenderEffect.createRuntimeShaderEffect(shader, "content")
+                    if (blur != null) RenderEffect.createChainEffect(refract, blur) else refract
+                } else blur
+                glassLayer.renderEffect = effect?.asComposeRenderEffect()
+            }
 
             val rim = Brush.linearGradient(
                 0f to Color.White.copy(alpha = 0.55f * hl + emphasis * 0.2f),

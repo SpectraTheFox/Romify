@@ -5,6 +5,9 @@ import android.app.ActivityOptions
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.os.SystemClock
+import android.view.KeyEvent
+import android.view.MotionEvent
 import android.util.Log
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -34,12 +37,21 @@ class MainActivity : BaseDisplayActivity() {
         val companion = CompanionActivity.current
         val target = layout.secondaryId
         if (layout.dual && target != null) {
-            if (companion != null && companion.displayIdCompat == target) return
-            companion?.finish()
+            if (companion != null && companion.displayIdCompat == target) {
+                // Already on the right screen. If it's been covered (Home pressed on that screen),
+                // starting it again brings the existing window back to the front.
+                if (CompanionActivity.started) return
+            } else {
+                companion?.finish()
+            }
+            val now = SystemClock.uptimeMillis()
+            if (now - lastCompanionLaunch < 1000) return
+            lastCompanionLaunch = now
             runCatching {
                 val options = ActivityOptions.makeBasic().setLaunchDisplayId(target)
                 startActivity(
-                    Intent(this, CompanionActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    Intent(this, CompanionActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
                     options.toBundle(),
                 )
             }.onFailure { Log.w("Romify", "Couldn't open the second screen", it) }
@@ -47,6 +59,41 @@ class MainActivity : BaseDisplayActivity() {
             companion.finish()
             reclaimFocus()
         }
+    }
+
+    private var lastCompanionLaunch = 0L
+
+    override fun onResume() {
+        super.onResume()
+        manageCompanion(container.screens.layout.value)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) restoreCompanionIfHidden()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        // Opened again from a launcher (on either screen) while already running.
+        restoreCompanionIfHidden()
+    }
+
+    // Pressing Home on the other screen covers the companion while this window stays resumed and
+    // focused, so none of the lifecycle callbacks above fire. Using this screen brings it back.
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) restoreCompanionIfHidden()
+        return super.dispatchTouchEvent(event)
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN) restoreCompanionIfHidden()
+        return super.dispatchKeyEvent(event)
+    }
+
+    private fun restoreCompanionIfHidden() {
+        if (isFinishing || CompanionActivity.started) return
+        manageCompanion(container.screens.layout.value)
     }
 
     /**

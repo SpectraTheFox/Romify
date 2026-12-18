@@ -58,7 +58,11 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
 
             withContext(Dispatchers.IO) {
                 container.session.apiClient.newCall(Request.Builder().url(url).get().build()).execute().use { res ->
-                    if (!res.isSuccessful) throw IOException("Server answered ${res.code}")
+                    if (!res.isSuccessful) {
+                        val body = runCatching { res.peekBody(2048).string() }.getOrDefault("")
+                        Log.w(TAG, "Download of rom $romId failed: ${res.code} ${res.request.url} server=${res.header("Server")} body=$body")
+                        throw IOException(serverError(res.code, body, res.header("Server")))
+                    }
                     val body = res.body ?: throw IOException("Empty response")
                     val total = body.contentLength().takeIf { it > 0 } ?: expectedSize
                     val folderId = tree.ensureDir(root, folder)
@@ -203,6 +207,25 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
         const val P_BYTES = "bytes"
         const val P_TOTAL = "total"
         const val P_TRANSFERRING = "transferring"
+
+        private const val TAG = "Romify"
+
+        /** A readable message for a failed download, using RomM's `detail` field when there is one. */
+        fun serverError(code: Int, body: String, server: String? = null): String {
+            val detail = Regex("\"detail\"\\s*:\\s*\"([^\"]{1,160})\"").find(body)?.groupValues?.get(1)
+            // RomM accepted the request and handed the file to its nginx, which couldn't read it.
+            val fromNginx = server?.startsWith("nginx", ignoreCase = true) == true && body.trimStart().startsWith("<")
+            if (code == 403 && detail == null && fromNginx) {
+                return "RomM can't read this file (403). Check the library folder's permissions on the server."
+            }
+            val base = when (code) {
+                401 -> "Not signed in (401)"
+                403 -> "Server refused the download (403)"
+                404 -> "Not found on the server (404)"
+                else -> "Server answered $code"
+            }
+            return if (detail != null) "$base: $detail" else base
+        }
 
         private fun encode(s: String) = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
 

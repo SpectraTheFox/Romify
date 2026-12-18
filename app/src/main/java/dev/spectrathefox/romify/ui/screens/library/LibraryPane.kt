@@ -269,6 +269,7 @@ private fun SearchField(controller: AppController, text: String, modifier: Modif
                 value = text,
                 onValueChange = controller::setSearch,
                 armed = armed,
+                onArm = { armed = true },
                 onDisarm = { armed = false },
                 textStyle = TextStyle(color = colors.text, fontSize = 14.sp),
                 cursorBrush = SolidColor(colors.accent),

@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -14,8 +16,27 @@ android {
         applicationId = "dev.spectrathefox.romify"
         minSdk = 33
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0-beta"
+        versionCode = 2
+        versionName = "0.1.1-beta"
+    }
+
+    // Release signing: keystore.properties (gitignored) at the project root, or the same keys as
+    // ROMIFY_STORE_FILE / ROMIFY_STORE_PASSWORD / ROMIFY_KEY_ALIAS / ROMIFY_KEY_PASSWORD env vars.
+    val keystoreProps = Properties().apply {
+        rootProject.file("keystore.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+    }
+    fun signingValue(key: String, env: String): String? = keystoreProps.getProperty(key) ?: System.getenv(env)
+    val releaseStore = signingValue("storeFile", "ROMIFY_STORE_FILE")?.let { file(it) }?.takeIf { it.exists() }
+
+    signingConfigs {
+        if (releaseStore != null) {
+            create("release") {
+                storeFile = releaseStore
+                storePassword = signingValue("storePassword", "ROMIFY_STORE_PASSWORD")
+                keyAlias = signingValue("keyAlias", "ROMIFY_KEY_ALIAS")
+                keyPassword = signingValue("keyPassword", "ROMIFY_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
@@ -23,8 +44,8 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Sign with the debug key so a release build can be side-loaded without extra setup.
-            signingConfig = signingConfigs.getByName("debug")
+            // Without a release key (e.g. a fresh clone), fall back to the debug key so the build still installs.
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
 
